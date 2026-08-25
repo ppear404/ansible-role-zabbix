@@ -1,0 +1,21 @@
+<VirtualHost *:443>
+    ServerName "{{ zabbix_server.name }}"
+
+    SSLEngine on
+    SSLCertificateFile "{{ zabbix_web_tls.certpath}}"
+    SSLCertificateKeyFile "{{ zabbix_web_tls.keypath}}"
+
+    # If you have an intermediate/chain file, use this (optional)
+    # SSLCertificateChainFile /etc/zabbix/ssl/chain.crt
+
+    # Zabbix frontend (adjust if your distro uses a different alias/path)
+    Alias /zabbix /usr/share/zabbix/ui
+
+    <Directory "/usr/share/zabbix/ui">
+        Require all granted
+        AllowOverride All
+    </Directory>
+
+    ErrorLog logs/zabbix_ssl_error.log
+    CustomLog logs/zabbix_ssl_access.log combined
+</VirtualHost>

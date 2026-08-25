@@ -1,0 +1,11 @@
+agent_conf:
+  Server: 10.1.154.150
+  ServerActive: 10.1.154.150
+  Hostname: "{{ ansible_facts['nodename'] }}"
+
+zabbix_agent2_service_name: zabbix-agent2
+
+zabbix_agent_linux:
+  conf_path: /etc/zabbix/zabbix_agent2.conf
+  listen_port: 10050
+  manage_firewalld: true

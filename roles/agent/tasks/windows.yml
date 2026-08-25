@@ -1,0 +1,27 @@
+---
+- name: "Zabbix Agent | Windows | Install & configure"
+  block:
+
+    - name: "Zabbix Agent | Windows | Copy MSI to host"
+      ansible.windows.win_copy:
+        src: "{{ offline_agent_src_windows }}"
+        dest: "{{ offline_agent_dest_windows }}"
+
+    - name: "Zabbix Agent | Windows | Install Zabbix Agent 2"
+      ansible.windows.win_package:
+        path: "{{ offline_agent_dest_windows }}"
+        state: present
+        arguments: >-
+          /qn /norestart
+          SERVER="{{ agent_conf.Server }}"
+          SERVERACTIVE="{{ agent_conf.ServerActive }}"
+          HOSTNAME="{{ agent_conf.Hostname | default(ansible_facts['nodename']) }}"
+          LISTENPORT="10050"
+    - name: "Zabbix Agent | Windows | Restart Service"
+      ansible.windows.win_service:
+        name: "Zabbix Agent 2"
+        state: started
+        start_mode: auto
+  tags:
+    - zabbix_agent
+    - install

@@ -1,0 +1,44 @@
+---
+# tasks/main.yml
+# Entry point for zabbix_agent role
+
+- name: "Zabbix Agent | Gather facts (only if missing)"
+  ansible.builtin.setup:
+  when: ansible_os_family is not defined
+  tags:
+    - zabbix_agent
+    - always
+
+# ------------------------------------------------------------
+# OS-Specific Installation
+# ------------------------------------------------------------
+
+- name: "Zabbix Agent | Include Linux tasks"
+  ansible.builtin.include_tasks: linux.yml
+  when:
+    - ansible_os_family != "Windows"
+  tags:
+    - zabbix_agent
+    - install
+
+- name: "Zabbix Agent | Include Windows tasks"
+  ansible.builtin.include_tasks: windows.yml
+  when:
+    - ansible_os_family == "Windows"
+  tags:
+    - zabbix_agent
+    - install
+
+# Linux configuration/service are handled in `linux.yml` (with `become: true`
+# and agent2-specific paths/service names). Keep only the Windows service step here.
+
+- name: "Zabbix Agent | Ensure service is running (Windows)"
+  ansible.windows.win_service:
+    name: "Zabbix Agent 2"
+    state: started
+    start_mode: auto
+  when:
+    - ansible_os_family == "Windows"
+  tags:
+    - zabbix_agent
+    - service

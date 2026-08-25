@@ -1,0 +1,51 @@
+
+- name: Install mod_ssl package
+  package:
+    name: mod_ssl
+    state: present
+
+- name: Make sure TLS directory exists
+  file:
+    path: "{{ zabbix_web_tls.key_dir }}"
+    state: directory
+    owner: "{{ zabbix_web.owner }}"
+    group: "{{ zabbix_web.group }}"
+    mode: "750"
+
+- name: Generate self-signed TLS certificate
+  shell: |
+    openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
+      -keyout {{ zabbix_web_tls.keypath }} \
+      -out {{ zabbix_web_tls.certpath }} \
+      -subj "/CN={{ zabbix_web_tls.common_name }}"
+  args:
+    creates: "{{ zabbix_web_tls.certpath }}"
+  register: tls_cert_generation
+
+- name: Set permissions on TLS private key
+  ansible.builtin.file:
+    path: "{{ zabbix_web_tls.keypath }}"
+    owner: root
+    group: "{{ zabbix_db.user }}"
+    mode: "0600"
+
+- name: Set permissions on TLS certificate
+  ansible.builtin.file:
+    path: "{{ zabbix_web_tls.certpath }}"
+    owner: root
+    group: "{{ zabbix_db.user }}"
+    mode: "0644"
+
+- name: Configure Zabbix Web TLS settings on port 443
+  ansible.builtin.template:
+    src: zabbix-ssl.conf.j2
+    dest: /etc/httpd/conf.d/zabbix-ssl.conf
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  notify:
+    - Reload Apache
+    - Restart Zabbix Server
+
+

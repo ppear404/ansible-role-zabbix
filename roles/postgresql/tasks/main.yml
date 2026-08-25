@@ -1,0 +1,62 @@
+# postgresql/tasks/main.yml
+
+- name:  dnf module switch-to php:8.2 
+  command: dnf module switch-to php:8.2 -y
+  when: not offline_mode
+- name: Disable built-in PostgreSQL module
+  ansible.builtin.command: dnf -qy module disable postgresql
+  become: yes
+  when: not offline_mode
+- name: Install PostgreSQL Python driver
+  yum:
+    name: python3-psycopg2
+    state: present
+- name: Install PostgresSQL repository
+  ansible.builtin.yum:
+    name: https://download.postgresql.org/pub/repos/yum/reporpms/EL-8-x86_64/pgdg-redhat-repo-latest.noarch.rpm
+    state: present
+    disable_gpg_check: yes
+  when: not offline_mode
+- name: Install PostgreSQL
+  ansible.builtin.yum:
+    name:
+      - postgresql16
+      - postgresql16-server
+      - postgresql16-contrib
+    state: latest
+    disable_gpg_check: yes
+- name: Initialize PostgreSQL database
+  ansible.builtin.command: /usr/pgsql-16/bin/postgresql-16-setup initdb
+  args:
+        creates: /var/lib/pgsql/16/data/PG_VERSION
+- name: Start and enable PostgreSQL service
+  ansible.builtin.systemd:
+    name: postgresql-16
+    state: started
+    enabled: yes
+- name: Create Zabbix Postgresql user
+  ansible.builtin.postgresql_user:
+        name: "{{ zabbix_db.user }}"
+        encrypted: true
+        password: "{{ zabbix_db.pwdhash }}"
+  become_user: postgres
+  environment:
+    PGOPTIONS: "-c password_encryption=scram-sha-256"
+- name: Create Zabbix postgresql database
+  ansible.builtin.postgresql_db:
+    name: "{{ zabbix_db.name }}"
+    owner: "{{ zabbix_db.user }}"
+    state: present
+  become_user: postgres
+- name: Modify hba.conf to use SCRAM-SHA-256, comment out INDENT
+  ansible.builtin.postgresql_pg_hba:
+    create: true
+    dest: /var/lib/pgsql/16/data/pg_hba.conf
+    contype: host
+    address: samenet 
+    backup: yes
+    databases: "{{ zabbix_db.name }}"
+    method: scram-sha-256
+    state: present 
+
+  

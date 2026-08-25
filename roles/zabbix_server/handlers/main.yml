@@ -1,0 +1,4 @@
+- name: Restart Zabbix server
+  ansible.builtin.systemd:
+    name: zabbix-server
+    state: restarted

@@ -1,0 +1,31 @@
+- name: Start and enable Apache service
+  ansible.builtin.systemd:
+    name: httpd
+    state: started
+    enabled: yes
+- name: Start and enable PHP-FPM service
+  ansible.builtin.systemd:
+    name: php-fpm
+    state: started
+    enabled: yes
+- name: Configure firewall to allow Zabbix server and agent
+  ansible.builtin.firewalld:
+    port: "{{ item }}"
+    permanent: yes
+    immediate: true
+    state: enabled
+  loop:
+      - 80/tcp #http; not for prod
+      - 443/tcp #https
+      - 10051/tcp #rec active checks
+      - 10052/tcp #java gateway
+      - 10053/tcp #web service; api | reports
+- name: Configure Zabbix Web UI DB connection
+  ansible.builtin.template:
+    src: zabbix.conf.php.j2
+    dest: "{{ zabbix_web.conf_path }}"
+    owner: "{{ zabbix_web.owner }}"
+    group: "{{ zabbix_web.group }}"
+    mode: "{{ zabbix_web.mode }}"
+  become: true
+  notify: Reload Apache
