@@ -1,7 +1,0 @@
----
-- name: Restart Zabbix Agent
-  ansible.builtin.systemd:
-    name: "{{ zabbix_agent2_service_name }}"
-    state: restarted
-    enabled: true
-  become: true

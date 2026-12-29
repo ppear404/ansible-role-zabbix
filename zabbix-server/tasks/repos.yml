@@ -1,0 +1,32 @@
+---
+- name: Check if EPEL repository exists
+  ansible.builtin.stat:
+    path: /etc/yum.repos.d/epel.repo
+  register: epel_repo
+
+- name: Exclude Zabbix packages from EPEL
+  community.general.ini_file:
+    path: /etc/yum.repos.d/epel.repo
+    section: epel
+    option: excludepkgs
+    value: "zabbix*"
+    no_extra_spaces: true
+    create: false
+    mode: '0644'
+  when: epel_repo.stat.exists
+
+- name: Install Zabbix 8.0 repository
+  ansible.builtin.dnf:
+    name: https://repo.zabbix.com/zabbix/8.0/release/oracle/9/noarch/zabbix-release-latest-8.0.el9.noarch.rpm
+    state: present
+  register: zabbix_repo
+
+- name: Install PostgreSQL repository
+  ansible.builtin.dnf:
+    name: https://download.postgresql.org/pub/repos/yum/reporpms/EL-9-x86_64/pgdg-redhat-repo-latest.noarch.rpm
+    state: present
+
+- name: Clean DNF cache
+  ansible.builtin.command: dnf clean all
+  when: zabbix_repo.changed
+  changed_when: true

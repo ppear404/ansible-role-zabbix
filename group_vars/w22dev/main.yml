@@ -1,7 +1,0 @@
-ansible_connection: winrm
-ansible_shell_type: powershell
-ansible_port: 5985
-ansible_winrm_transport: ntlm
-ansible_remote_tmp: "C:\\viper"
-ansible_user: ansible
-ansible_become: false

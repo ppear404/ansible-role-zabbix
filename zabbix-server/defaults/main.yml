@@ -1,3 +1,47 @@
+#SPDX-License-Identifier: MIT-0
+---
+# defaults file for zabbix-server
+zabbix_db:
+  type: "POSTGRESQL"
+  server: "localhost"
+  port: "0"
+  name: "zabbixdb"
+  user: "zabbix"
+  password: "th!$!$z@bb1xPASS"
+  pwdhash: "SCRAM-SHA-256$4096:CfMnEEqWjiv9O1f9QMqfNw==$sr2eQOqxtNjAqKpkJlRKSxwRxPjvocv4k++xiyS7imA=:DMGltrvQTCiex5>
+  schema: "" #empty for postgresql
+  tls: true
+
+zabbix_onboarding_api_username: "Admin"
+zabbix_onboarding_api_password: "zabbix"
+
+
+agent_mode: false
+
+zabbix_server:
+  name: "zabbix-dev1.local"
+
+zabbix_web:
+  conf_path: "/etc/zabbix/web/zabbix.conf.php"
+  owner: "apache"
+  group: "apache"
+  mode: "640"
+
+zabbix_db_tls:
+  encryption: true
+  key_file: ""
+  cert_file: ""
+  ca_file: ""
+  verify_host: false
+  cipher_list: ""
+
+zabbix_web_tls:
+  key_dir: "/etc/zabbix/web/tls"
+  keypath: "/etc/zabbix/web/tls/web.key"
+  certpath: "/etc/zabbix/web/tls/web.crt"
+  common_name: "{{ zabbix_server.name }}"
+
+
 ---
 # Set to true to run the onboarding role from site.yml
 onboarding: false
@@ -49,3 +93,16 @@ offline_mode: false
 offline_repo_url: "http://10.1.154.110/repos/zabbix_repo/"
 offline_agent_src_windows: "/public/software/zabbix/zabbix_agent2-latest.msi"
 offline_agent_dest_windows: "C:\\Viper\\zabbix_agent.msi"
+
+## agent configuration settings for onboarding hosts
+agent_conf:
+  Server: 10.1.154.150
+  ServerActive: 10.1.154.150
+  Hostname: "{{ ansible_facts['nodename'] }}"
+
+zabbix_agent2_service_name: zabbix-agent2
+
+zabbix_agent_linux:
+  conf_path: /etc/zabbix/zabbix_agent2.conf
+  listen_port: 10050
+  manage_firewalld: true

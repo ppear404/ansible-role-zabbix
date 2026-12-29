@@ -1,10 +1,4 @@
 # zabbix_server/tasks/main.yml
-- name: Install Zabbix repository
-  ansible.builtin.yum:
-    name: https://repo.zabbix.com/zabbix/7.4/release/oracle/8/noarch/zabbix-release-latest-7.4.el8.noarch.rpm
-    state: present
-    disable_gpg_check: yes
-  when: not offline_mode
 - name: Install Zabbix server and dependencies
   ansible.builtin.yum:
     name:
@@ -13,15 +7,17 @@
       - zabbix-apache-conf
       - zabbix-sql-scripts
       - zabbix-selinux-policy
-      - zabbix-agent2
+      - zabbix-agent
     state: present
     disable_gpg_check: yes
+
 - name: Install Zabbix agent 2 plugins
   ansible.builtin.yum:
     name:
       - zabbix-agent2-plugin-postgresql
       - zabbix-agent2-plugin-mssql 
     state: present
+
 - name: Initialize Zabbix database schema (PostgreSQL)
   ansible.builtin.shell: "zcat /usr/share/zabbix/sql-scripts/postgresql/server.sql.gz | sudo -u {{ zabbix_db.user }} psql {{ zabbix_db.name }}"
 - name: Configure database for the Zabbix server
@@ -34,6 +30,7 @@
     - { key: "DBUser", value: "{{ zabbix_db.user }}" }
     - { key: "DBPassword", value: "{{ zabbix_db.password }}" }
   notify: Restart Zabbix server
+  
 - name: Start and enable Zabbix server
   ansible.builtin.systemd:
         name: zabbix-server

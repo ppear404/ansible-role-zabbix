@@ -5,12 +5,12 @@
   gather_facts: false
 
   roles:
-    - role: offline_repo
-      when: offline_mode | bool
 
+## In Progess
+    - role: repository
     - role: postgresql
-      when: "'zabbix_server' in group_names"
 
+##TODO
     - role: zabbix_server
       when: "'zabbix_server' in group_names"
 
