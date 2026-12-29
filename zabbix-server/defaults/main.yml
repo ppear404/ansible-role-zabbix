@@ -7,7 +7,7 @@ zabbix_db:
   port: "0"
   name: "zabbixdb"
   user: "zabbix"
-  password: "th!$!$z@bb1xPASS"
+  password: "th!$!$ad3vp@ssw0rd"
   pwdhash: "SCRAM-SHA-256$4096:CfMnEEqWjiv9O1f9QMqfNw==$sr2eQOqxtNjAqKpkJlRKSxwRxPjvocv4k++xiyS7imA=:DMGltrvQTCiex5>
   schema: "" #empty for postgresql
   tls: true
