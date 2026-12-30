@@ -19,14 +19,16 @@
   ansible.builtin.dnf:
     name: https://repo.zabbix.com/zabbix/8.0/release/oracle/9/noarch/zabbix-release-latest-8.0.el9.noarch.rpm
     state: present
+    disable_gpg_check: true
   register: zabbix_repo
 
 - name: Install PostgreSQL repository
   ansible.builtin.dnf:
     name: https://download.postgresql.org/pub/repos/yum/reporpms/EL-9-x86_64/pgdg-redhat-repo-latest.noarch.rpm
     state: present
+    disable_gpg_check: true
 
 - name: Clean DNF cache
   ansible.builtin.command: dnf clean all
   when: zabbix_repo.changed
-  changed_when: true
+  changed_when: true 

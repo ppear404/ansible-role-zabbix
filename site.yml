@@ -2,30 +2,9 @@
 - name: Zabbix server build
   hosts: all
   become: true
-  gather_facts: false
+  gather_facts: true
 
   roles:
 
-## In Progess
-    - role: repository
-    - role: postgresql
+    - zabbix-server 
 
-##TODO
-    - role: zabbix_server
-      when: "'zabbix_server' in group_names"
-
-    - role: zabbix_web
-      when: "'zabbix_server' in group_names"
-
-    - role: tls
-      when: "'zabbix_server' in group_names"
-
-    - role: onboarding
-      when:
-        - onboarding | default(false) | bool
-        - "'zabbix_server' in group_names"
-
-    - role: agent
-      when:
-        - agent_mode | default(false) | bool
-        - "'zabbix_server' not in group_names"

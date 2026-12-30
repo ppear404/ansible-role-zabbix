@@ -8,7 +8,7 @@ zabbix_db:
   name: "zabbixdb"
   user: "zabbix"
   password: "th!$!$ad3vp@ssw0rd"
-  pwdhash: "SCRAM-SHA-256$4096:CfMnEEqWjiv9O1f9QMqfNw==$sr2eQOqxtNjAqKpkJlRKSxwRxPjvocv4k++xiyS7imA=:DMGltrvQTCiex5>
+  pwdhash: "SCRAM-SHA-256$4096:CfMnEEqWjiv9O1f9QMqfNw==$sr2eQOqxtNjAqKpkJlRKSxwRxPjvocv4k++xiyS7imA=:DMGltrvQTCiex5>"
   schema: "" #empty for postgresql
   tls: true
 
@@ -41,8 +41,6 @@ zabbix_web_tls:
   certpath: "/etc/zabbix/web/tls/web.crt"
   common_name: "{{ zabbix_server.name }}"
 
-
----
 # Set to true to run the onboarding role from site.yml
 onboarding: false
 
