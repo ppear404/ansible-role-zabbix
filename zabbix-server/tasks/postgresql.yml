@@ -1,31 +1,47 @@
-# postgresql/tasks/main.yml
+---
 - name: Install PHP 8.3 module
   ansible.builtin.dnf:
     name: "@php:8.3"
     state: present
+    disablerepo: "pgdg*"
 
 - name: Disable built-in PostgreSQL module
-  ansible.builtin.command: dnf -qy module disable postgresql
-  become: true
+  ansible.builtin.command: dnf -y --disablerepo=pgdg* module disable postgresql
+  environment:
+    LC_ALL: C
+  register: postgresql_module
+  changed_when: "'Disabling modules:' in postgresql_module.stdout"
 
 - name: Install PostgreSQL Python driver
   ansible.builtin.dnf:
     name: python3-psycopg2
     state: present
+    disablerepo: "pgdg*"
 
-- name: Install PostgreSQL
+- name: Check PGDG common and PostgreSQL 16 metadata
+  ansible.builtin.command: >-
+    dnf -v -y --repo=pgdg-common --repo=pgdg16
+    --setopt=pgdg-common.skip_if_unavailable=false
+    --setopt=pgdg16.skip_if_unavailable=false makecache
+  register: pgdg_metadata
+  changed_when: false
+  retries: 3
+  delay: 5
+  until: pgdg_metadata is succeeded
+  when: ansible_facts['distribution'] == 'OracleLinux' and ansible_facts['distribution_major_version'] == '9'
+
+- name: Install PostgreSQL 16
   ansible.builtin.dnf:
     name:
       - postgresql16
       - postgresql16-server
       - postgresql16-contrib
     state: latest
-    disable_gpg_check: true
 
 - name: Initialize PostgreSQL database
   ansible.builtin.command: /usr/pgsql-16/bin/postgresql-16-setup initdb
   args:
-      creates: /var/lib/pgsql/16/data/PG_VERSION
+    creates: /var/lib/pgsql/16/data/PG_VERSION
 
 - name: Start and enable PostgreSQL service
   ansible.builtin.systemd:
@@ -33,21 +49,34 @@
     state: started
     enabled: true
 
-- name: Create Zabbix Postgresql user
-  community.postgresql.postgresql_user:
-    name: "{{ zabbix_db.user }}"
-    encrypted: true
-    password: "{{ zabbix_db.pwdhash }}"
-  become_user: postgres
-  environment:
-    PGOPTIONS: "-c password_encryption=scram-sha-256"
+- name: Create a private Ansible temporary directory for postgres
+  ansible.builtin.file:
+    path: /var/lib/pgsql/.ansible/tmp
+    state: directory
+    owner: postgres
+    group: postgres
+    mode: '0700'
 
-- name: Create Zabbix postgresql database
-  community.postgresql.postgresql_db:
-    name: "{{ zabbix_db.name }}"
-    owner: "{{ zabbix_db.user }}"
-    state: present
+- name: Provision Zabbix as the PostgreSQL administrator
   become_user: postgres
+  vars:
+    # Send Python modules over stdin to avoid staging files in /var/tmp as postgres.
+    ansible_pipelining: true
+    ansible_remote_tmp: /var/lib/pgsql/.ansible/tmp
+  block:
+    - name: Create Zabbix PostgreSQL user
+      community.postgresql.postgresql_user:
+        name: "{{ zabbix_db.user }}"
+        encrypted: true
+        password: "{{ zabbix_db.pwdhash }}"
+      environment:
+        PGOPTIONS: "-c password_encryption=scram-sha-256"
+
+    - name: Create Zabbix PostgreSQL database
+      community.postgresql.postgresql_db:
+        name: "{{ zabbix_db.name }}"
+        owner: "{{ zabbix_db.user }}"
+        state: present
 
 - name: Modify hba.conf to use SCRAM-SHA-256, comment out INDENT
   community.postgresql.postgresql_pg_hba:

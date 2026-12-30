@@ -5,3 +5,7 @@
   ansible.builtin.include_tasks:
     file: ol9_repos.yml
   when: ansible_distribution == "OracleLinux" and ansible_distribution_major_version == "9"
+
+- name: Postgresql Install and Initialize
+  ansible.builtin.include_tasks:
+    file: postgresql.yml 

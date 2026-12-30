@@ -15,11 +15,17 @@
     mode: '0644'
   when: epel_repo.stat.exists
 
+- name: Gather installed RPM packages
+  ansible.builtin.package_facts:
+    manager: rpm
+
 - name: Install Zabbix 8.0 repository
   ansible.builtin.dnf:
     name: https://repo.zabbix.com/zabbix/8.0/release/oracle/9/noarch/zabbix-release-latest-8.0.el9.noarch.rpm
     state: present
+    disablerepo: "pgdg*"
     disable_gpg_check: true
+  when: "'zabbix-release' not in ansible_facts.packages"
   register: zabbix_repo
 
 - name: Install PostgreSQL repository
@@ -27,8 +33,18 @@
     name: https://download.postgresql.org/pub/repos/yum/reporpms/EL-9-x86_64/pgdg-redhat-repo-latest.noarch.rpm
     state: present
     disable_gpg_check: true
+  when: "'pgdg-redhat-repo' not in ansible_facts.packages"
+  register: pgdg_repo
+
+# Oracle Linux 9 can leave DNF's $releasever_minor empty, producing rhel-9.-x86_64.
+- name: Use the EL9 major version for PGDG repository URLs
+  ansible.builtin.replace:
+    path: /etc/yum.repos.d/pgdg-redhat-all.repo
+    regexp: '^(\s*baseurl\s*=.*?/redhat/)rhel-\$releasever_major\.\$releasever_minor-'
+    replace: '\g<1>rhel-9-'
+  register: pgdg_urls
 
 - name: Clean DNF cache
   ansible.builtin.command: dnf clean all
-  when: zabbix_repo.changed
-  changed_when: true 
+  when: zabbix_repo is changed or pgdg_repo is changed or pgdg_urls is changed
+  changed_when: true
