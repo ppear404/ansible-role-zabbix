@@ -11,5 +11,7 @@
     file: postgresql.yml
 
 - name: Install Zabbix Server
-  ansible.builtin.include_tasks:
-    file: zabbix_server.yml
+  ansible.builtin.import_tasks: zabbix_server.yml
+
+- name: Configure Zabbix Web
+  ansible.builtin.import_tasks: zabbix_web.yml
