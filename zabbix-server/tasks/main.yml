@@ -8,4 +8,8 @@
 
 - name: Postgresql Install and Initialize
   ansible.builtin.include_tasks:
-    file: postgresql.yml 
+    file: postgresql.yml
+
+- name: Install Zabbix Server
+  ansible.builtin.include_tasks:
+    file: zabbix_server.yml
