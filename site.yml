@@ -1,6 +1,6 @@
 ---
 - name: Zabbix server build
-  hosts: all
+  hosts: zabbix_server
   become: true
   gather_facts: true
 
