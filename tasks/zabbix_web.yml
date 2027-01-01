@@ -28,4 +28,4 @@
     group: "{{ zabbix_web.group }}"
     mode: "{{ zabbix_web.mode }}"
   become: true
-  notify: Reload Apache
+  notify: Restart Apache

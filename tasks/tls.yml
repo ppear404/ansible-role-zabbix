@@ -3,6 +3,7 @@
   ansible.builtin.package:
     name: mod_ssl
     state: present
+  notify: Restart Apache
 
 - name: Make sure TLS directory exists
   ansible.builtin.file:
@@ -40,7 +41,7 @@
     # A replacement key requires a matching certificate.
     creates: "{{ omit if tls_key_generation.changed else zabbix_web_tls.certpath }}"
   register: tls_cert_generation
-  notify: Reload Apache
+  notify: Restart Apache
 
 - name: Set permissions on TLS private key
   ansible.builtin.file:
@@ -69,7 +70,7 @@
       [\s\S]*?^</VirtualHost>$
     replace: ''
     backup: true
-  notify: Reload Apache
+  notify: Restart Apache
 
 - name: Configure Zabbix Web TLS settings on port 443
   ansible.builtin.template:
@@ -80,11 +81,14 @@
     mode: "0644"
   become: true
   notify:
-    - Reload Apache
+    - Restart Apache
     - Restart Zabbix Server
 
-- name: Validate Apache configuration before reloading
+- name: Validate Apache configuration before restarting
   ansible.builtin.command: httpd -t
   changed_when: false
+
+- name: Apply pending service changes before onboarding
+  ansible.builtin.meta: flush_handlers
 
 

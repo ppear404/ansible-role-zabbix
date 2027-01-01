@@ -46,7 +46,7 @@ zabbix_onboarding_host_group: "Onboarded Hosts"
 
 # Provide the API password through inventory or Ansible Vault.
 zabbix_onboarding_api_username: "Admin"
-zabbix_onboarding_api_password: "th!$!$ad3vp@ssw0rd"
+zabbix_onboarding_api_password: "zabbix"
 
 # Endpoints/hosts to add to Zabbix
 # Minimum fields: host.fqdn and IP (or ip)

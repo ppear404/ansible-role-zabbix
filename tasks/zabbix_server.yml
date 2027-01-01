@@ -75,7 +75,7 @@
     - { key: "DBName", value: "{{ zabbix_db.name }}" }
     - { key: "DBUser", value: "{{ zabbix_db.user }}" }
     - { key: "DBPassword", value: "{{ zabbix_db.password }}" }
-  notify: Restart Zabbix server
+  notify: Restart Zabbix Server
   no_log: true
 
 - name: Start and enable Zabbix server
