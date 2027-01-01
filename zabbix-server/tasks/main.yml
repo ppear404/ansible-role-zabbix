@@ -15,3 +15,6 @@
 
 - name: Configure Zabbix Web
   ansible.builtin.import_tasks: zabbix_web.yml
+
+- name: Configure TLS for Zabbix Web
+  ansible.builtin.import_tasks: tls.yml

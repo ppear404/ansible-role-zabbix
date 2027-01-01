@@ -1,26 +1,46 @@
-
+---
 - name: Install mod_ssl package
-  package:
+  ansible.builtin.package:
     name: mod_ssl
     state: present
 
 - name: Make sure TLS directory exists
-  file:
+  ansible.builtin.file:
     path: "{{ zabbix_web_tls.key_dir }}"
     state: directory
     owner: "{{ zabbix_web.owner }}"
     group: "{{ zabbix_web.group }}"
-    mode: "750"
+    mode: "0750"
+
+- name: Generate TLS private key if missing
+  ansible.builtin.command:
+    argv:
+      - openssl
+      - genrsa
+      - -out
+      - "{{ zabbix_web_tls.keypath }}"
+      - "2048"
+    creates: "{{ zabbix_web_tls.keypath }}"
+  register: tls_key_generation
 
 - name: Generate self-signed TLS certificate
-  shell: |
-    openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
-      -keyout {{ zabbix_web_tls.keypath }} \
-      -out {{ zabbix_web_tls.certpath }} \
-      -subj "/CN={{ zabbix_web_tls.common_name }}"
-  args:
-    creates: "{{ zabbix_web_tls.certpath }}"
+  ansible.builtin.command:
+    argv:
+      - openssl
+      - req
+      - -x509
+      - -days
+      - "365"
+      - -key
+      - "{{ zabbix_web_tls.keypath }}"
+      - -out
+      - "{{ zabbix_web_tls.certpath }}"
+      - -subj
+      - "/CN={{ zabbix_web_tls.common_name }}"
+    # A replacement key requires a matching certificate.
+    creates: "{{ omit if tls_key_generation.changed else zabbix_web_tls.certpath }}"
   register: tls_cert_generation
+  notify: Reload Apache
 
 - name: Set permissions on TLS private key
   ansible.builtin.file:
@@ -28,6 +48,7 @@
     owner: root
     group: "{{ zabbix_db.user }}"
     mode: "0600"
+  when: not ansible_check_mode or not tls_key_generation.changed
 
 - name: Set permissions on TLS certificate
   ansible.builtin.file:
@@ -35,6 +56,20 @@
     owner: root
     group: "{{ zabbix_db.user }}"
     mode: "0644"
+  when: not ansible_check_mode or not (tls_key_generation.changed or tls_cert_generation.changed)
+
+- name: Remove the stock localhost virtual host while keeping the HTTPS listener
+  ansible.builtin.replace:
+    path: /etc/httpd/conf.d/ssl.conf
+    regexp: |-
+      (?x)
+      ^<VirtualHost\s+_default_:443>\s*$
+      (?=(?:[^<]|<(?!/VirtualHost>))*?^[ \t]*SSLCertificateFile[ \t]+/etc/pki/tls/certs/localhost\.crt[ \t]*$)
+      (?=(?:[^<]|<(?!/VirtualHost>))*?^[ \t]*SSLCertificateKeyFile[ \t]+/etc/pki/tls/private/localhost\.key[ \t]*$)
+      [\s\S]*?^</VirtualHost>$
+    replace: ''
+    backup: true
+  notify: Reload Apache
 
 - name: Configure Zabbix Web TLS settings on port 443
   ansible.builtin.template:
@@ -47,5 +82,9 @@
   notify:
     - Reload Apache
     - Restart Zabbix Server
+
+- name: Validate Apache configuration before reloading
+  ansible.builtin.command: httpd -t
+  changed_when: false
 
 
