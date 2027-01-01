@@ -1,6 +1,5 @@
-#### DEPRECATED. UPDATE PENDING ####
-# TODO: Update README to align with role consolidation and agent role split.
-####
+# DEPRECATED. UPDATE PENDING
+## TODO: Update README to align with role consolidation and agent role split.
 
 Role Name
 =========
