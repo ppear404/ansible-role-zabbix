@@ -1,0 +1,112 @@
+---
+- name: Normalize the endpoint and reset per-host template state
+  ansible.builtin.set_fact:
+    zabbix_onboarding_host_fqdn: "{{ onboarding_item.host.fqdn | trim }}"
+    zabbix_onboarding_agent:
+      ip: "{{ onboarding_item.IP | default(onboarding_item.ip) | trim }}"
+      dns: "{{ onboarding_item.host.fqdn | trim }}"
+      useip: 1
+      port: "{{ onboarding_item.port | default('10050') | string | trim }}"
+    zabbix_onboarding_template_names: >-
+      {{ (onboarding_item.templates | default('')).split(',')
+         | map('trim') | reject('equalto', '') | unique(case_sensitive=true) | list }}
+    zabbix_onboarding_missing_templates: []
+
+- name: Look up host, agent settings and linked templates
+  ansible.builtin.include_tasks: onboard-api.yml
+  vars:
+    onboarding_method: host.get
+    onboarding_params:
+      output: [hostid, host]
+      filter:
+        host: ["{{ zabbix_onboarding_host_fqdn }}"]
+      selectInterfaces: [interfaceid, type, main, useip, ip, dns, port]
+      selectParentTemplates: [templateid]
+
+- name: Save host before subsequent API lookups
+  ansible.builtin.set_fact:
+    zabbix_onboarding_host: "{{ zabbix_onboarding_result | first | default({}) }}"
+
+- name: Resolve requested templates
+  when: zabbix_onboarding_template_names | length > 0
+  block:
+    - name: Look up requested templates
+      ansible.builtin.include_tasks: onboard-api.yml
+      vars:
+        onboarding_method: template.get
+        onboarding_params:
+          output: [templateid, host]
+          filter:
+            host: "{{ zabbix_onboarding_template_names }}"
+
+    - name: Ensure requested template names resolve
+      ansible.builtin.assert:
+        that:
+          - missing_names | length == 0
+        fail_msg: "Unknown templates for {{ zabbix_onboarding_host_fqdn }}: {{ missing_names | join(', ') }}"
+      vars:
+        missing_names: "{{ zabbix_onboarding_template_names | difference(zabbix_onboarding_result | map(attribute='host')) }}"
+
+    - name: Include only templates that are not already linked
+      ansible.builtin.set_fact:
+        zabbix_onboarding_missing_templates: >-
+          {{ zabbix_onboarding_missing_templates + [{'templateid': item.templateid | string}] }}
+      loop: "{{ zabbix_onboarding_result }}"
+      when: item.templateid | string not in linked_ids
+      vars:
+        linked_ids: >-
+          {{ zabbix_onboarding_host.parentTemplates | default([])
+             | map(attribute='templateid') | map('string') | list }}
+
+- name: Create host when missing
+  ansible.builtin.include_tasks: onboard-api.yml
+  vars:
+    onboarding_method: host.create
+    onboarding_params:
+      host: "{{ zabbix_onboarding_host_fqdn }}"
+      groups:
+        - groupid: "{{ zabbix_onboarding_hostgroup_id }}"
+      interfaces:
+        - "{{ zabbix_onboarding_agent | combine({'type': 1, 'main': 1}) }}"
+      templates: "{{ zabbix_onboarding_missing_templates | default(omit, true) }}"
+  when: zabbix_onboarding_host | length == 0
+
+- name: Reconcile existing host without replacing other interfaces or template links
+  when: zabbix_onboarding_host | length > 0
+  vars:
+    primary_agent: >-
+      {{ zabbix_onboarding_host.interfaces
+         | selectattr('type', 'in', [1, '1'])
+         | selectattr('main', 'in', [1, '1'])
+         | first | default({}) }}
+  block:
+    - name: Add a primary agent interface when absent
+      ansible.builtin.include_tasks: onboard-api.yml
+      vars:
+        onboarding_method: hostinterface.create
+        onboarding_params: >-
+          {{ zabbix_onboarding_agent | combine({'hostid': zabbix_onboarding_host.hostid, 'type': 1, 'main': 1}) }}
+      when: primary_agent | length == 0
+
+    - name: Update the primary agent interface only when settings differ
+      ansible.builtin.include_tasks: onboard-api.yml
+      vars:
+        onboarding_method: hostinterface.update
+        onboarding_params: "{{ zabbix_onboarding_agent | combine({'interfaceid': primary_agent.interfaceid}) }}"
+      when:
+        - primary_agent | length > 0
+        - >-
+          primary_agent.ip != zabbix_onboarding_agent.ip or
+          primary_agent.dns != zabbix_onboarding_agent.dns or
+          primary_agent.useip | int != zabbix_onboarding_agent.useip or
+          primary_agent.port | string != zabbix_onboarding_agent.port
+
+    - name: Add missing templates to existing host
+      ansible.builtin.include_tasks: onboard-api.yml
+      vars:
+        onboarding_method: host.massadd
+        onboarding_params:
+          hosts:
+            - hostid: "{{ zabbix_onboarding_host.hostid }}"
+          templates: "{{ zabbix_onboarding_missing_templates }}"
+      when: zabbix_onboarding_missing_templates | length > 0

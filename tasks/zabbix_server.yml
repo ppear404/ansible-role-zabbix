@@ -1,0 +1,91 @@
+# zabbix_server/tasks/main.yml
+- name: Install Zabbix server and dependencies
+  ansible.builtin.dnf:
+    name:
+      - zabbix-server-pgsql
+      - zabbix-web-pgsql
+      - zabbix-apache-conf
+      - zabbix-sql-scripts
+      - zabbix-selinux-policy
+      - zabbix-agent
+    state: present
+    disable_gpg_check: true
+
+- name: Install Zabbix agent 2 plugins
+  ansible.builtin.dnf:
+    name:
+      - zabbix-agent2-plugin-postgresql
+      - zabbix-agent2-plugin-mssql
+    state: present
+
+- name: Initialize the Zabbix PostgreSQL schema only in an empty database
+  become_user: "{{ zabbix_db.user }}"
+  vars:
+    ansible_pipelining: true
+    ansible_remote_tmp: /tmp
+  block:
+    - name: Check for Zabbix tables in the active PostgreSQL schema
+      ansible.builtin.command:
+        argv:
+          - psql
+          - -XAt
+          - --dbname
+          - "{{ zabbix_db.name }}"
+          - --command
+          - >-
+            SELECT CASE
+              WHEN count(*) = 0 THEN 'empty'
+              WHEN count(*) FILTER (WHERE tablename IN ('dbversion', 'users', 'hosts')) = 3
+                THEN 'initialized'
+              ELSE 'incomplete'
+            END
+            FROM pg_catalog.pg_tables
+            WHERE schemaname = current_schema()
+      register: zabbix_schema
+      changed_when: false
+      check_mode: false
+
+    - name: Refuse to import over an incomplete or unrelated schema
+      ansible.builtin.assert:
+        that:
+          - zabbix_schema.stdout in ['empty', 'initialized']
+        fail_msg: >-
+          {{ zabbix_db.name }} contains tables but is missing dbversion, users or hosts.
+          Inspect the existing schema before continuing.
+
+    - name: Import the initial Zabbix schema and data in one transaction
+      ansible.builtin.shell: |
+        set -o pipefail
+        # A decompression failure must close the session without committing.
+        {
+          echo 'BEGIN;'
+          zcat /usr/share/zabbix/sql-scripts/postgresql/server.sql.gz &&
+          echo 'COMMIT;'
+        } | psql -X --set=ON_ERROR_STOP=1 --dbname {{ zabbix_db.name | quote }}
+      args:
+        executable: /bin/bash
+      when: zabbix_schema.stdout == 'empty'
+
+- name: Configure database for the Zabbix server
+  ansible.builtin.lineinfile:
+    path: /etc/zabbix/zabbix_server.conf
+    regexp: '^#?\s*{{ item.key }}='
+    line: "{{ item.key }}={{ item.value }}"
+  loop:
+    - { key: "DBName", value: "{{ zabbix_db.name }}" }
+    - { key: "DBUser", value: "{{ zabbix_db.user }}" }
+    - { key: "DBPassword", value: "{{ zabbix_db.password }}" }
+  notify: Restart Zabbix server
+  no_log: true
+
+- name: Start and enable Zabbix server
+  ansible.builtin.systemd:
+    name: zabbix-server
+    state: started
+    enabled: true
+
+- name: Start and enable Zabbix agent
+  ansible.builtin.systemd:
+    name: zabbix-agent2
+    state: started
+    enabled: true

@@ -1,0 +1,100 @@
+---
+- name: Skip onboarding API calls when no hosts are defined
+  ansible.builtin.debug:
+    msg: "onboarding=true but zabbix_onboarding_hosts is empty; nothing to onboard."
+  when: zabbix_onboarding_hosts | length == 0
+
+- name: Onboard endpoints into Zabbix via API
+  when:
+    - zabbix_onboarding_hosts | length > 0
+    - not ansible_check_mode
+  block:
+    - name: Validate onboarding settings
+      ansible.builtin.assert:
+        that:
+          - zabbix_onboarding_api_username | default('', true) | trim | length > 0
+          - zabbix_onboarding_api_password | default('', true) | length > 0
+          - zabbix_onboarding_api_url | trim | length > 0
+          - zabbix_onboarding_host_group | trim | length > 0
+          - zabbix_onboarding_hosts | type_debug == 'list'
+        fail_msg: >-
+          Set zabbix_onboarding_api_username and zabbix_onboarding_api_password
+          and provide an API URL, group name and a list of endpoints.
+
+    - name: Validate endpoints before making API changes
+      ansible.builtin.assert:
+        that:
+          - onboarding_item.host.fqdn | default('', true) | trim | length > 0
+          - onboarding_item.IP | default(onboarding_item.ip) | default('', true) | trim | length > 0
+          - onboarding_item.port | default(10050) | int > 0
+          - onboarding_item.port | default(10050) | int <= 65535
+          - onboarding_item.templates | default('') is string
+        fail_msg: Each endpoint needs host.fqdn and IP or ip, with an optional port and comma-separated templates.
+      loop: "{{ zabbix_onboarding_hosts }}"
+      loop_control:
+        loop_var: onboarding_item
+        label: "{{ onboarding_item.host.fqdn | default('missing-fqdn') }}"
+
+    - name: Reject conflicting declarations for the same host
+      ansible.builtin.assert:
+        that:
+          - host_names | unique(case_sensitive=true) | length == host_names | length
+        fail_msg: Declare each host.fqdn only once to avoid repeated interface changes.
+      vars:
+        host_names: "{{ zabbix_onboarding_hosts | map(attribute='host.fqdn') | map('trim') | list }}"
+
+    - name: Log in to Zabbix API
+      ansible.builtin.include_tasks: onboard-api.yml
+      vars:
+        onboarding_method: user.login
+        onboarding_params:
+          username: "{{ zabbix_onboarding_api_username }}"
+          password: "{{ zabbix_onboarding_api_password }}"
+
+    - name: Save session for authenticated requests
+      ansible.builtin.set_fact:
+        zabbix_onboarding_auth: "{{ zabbix_onboarding_result }}"
+      no_log: true
+
+    - name: Manage endpoints within the API session
+      block:
+        - name: Look up onboarding host group
+          ansible.builtin.include_tasks: onboard-api.yml
+          vars:
+            onboarding_method: hostgroup.get
+            onboarding_params:
+              output: [groupid]
+              filter:
+                name: ["{{ zabbix_onboarding_host_group }}"]
+
+        - name: Create onboarding host group when missing
+          ansible.builtin.include_tasks: onboard-api.yml
+          vars:
+            onboarding_method: hostgroup.create
+            onboarding_params:
+              name: "{{ zabbix_onboarding_host_group }}"
+          when: zabbix_onboarding_result | length == 0
+
+        - name: Use the existing or newly created group
+          ansible.builtin.set_fact:
+            zabbix_onboarding_hostgroup_id: >-
+              {{ zabbix_onboarding_result.groupids[0] if zabbix_onboarding_result is mapping
+                 else zabbix_onboarding_result[0].groupid }}
+
+        - name: Onboard each declared endpoint host
+          ansible.builtin.include_tasks: onboard-hosts.yml
+          loop: "{{ zabbix_onboarding_hosts }}"
+          loop_control:
+            loop_var: onboarding_item
+            label: "{{ onboarding_item.host.fqdn }}"
+      always:
+        - name: Close the Zabbix API session
+          ansible.builtin.include_tasks: onboard-api.yml
+          vars:
+            onboarding_method: user.logout
+            onboarding_params: []
+
+        - name: Clear the session token
+          ansible.builtin.set_fact:
+            zabbix_onboarding_auth: null
+          no_log: true

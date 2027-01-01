@@ -1,0 +1,54 @@
+---
+- name: "Call Zabbix {{ onboarding_method }}"
+  ansible.builtin.uri:
+    url: "{{ zabbix_onboarding_api_url }}"
+    method: POST
+    body_format: json
+    headers: >-
+      {{ {} if onboarding_method == 'user.login'
+         else {'Authorization': 'Bearer ' ~ zabbix_onboarding_auth} }}
+    validate_certs: "{{ zabbix_onboarding_validate_certs | bool }}"
+    return_content: true
+    body:
+      jsonrpc: "2.0"
+      method: "{{ onboarding_method }}"
+      params: "{{ onboarding_params }}"
+      id: 1
+  register: zabbix_onboarding_response
+  no_log: true
+  changed_when: false
+  failed_when: false
+
+- name: "Check HTTP response for {{ onboarding_method }}"
+  ansible.builtin.assert:
+    that:
+      - zabbix_onboarding_response.status | default(-1) == 200
+      - zabbix_onboarding_response.content | default('') | trim is match('^[{]')
+    fail_msg: >-
+      Zabbix {{ onboarding_method }} expected JSON from {{ zabbix_onboarding_api_url }}
+      (HTTP status {{ zabbix_onboarding_response.status | default('unavailable') }}).
+    quiet: true
+
+- name: "Validate result from Zabbix {{ onboarding_method }}"
+  vars:
+    rpc_reply: "{{ zabbix_onboarding_response.json | default(zabbix_onboarding_response.content | from_json) }}"
+  block:
+    - name: Reject JSON-RPC errors and missing results
+      ansible.builtin.assert:
+        that:
+          - rpc_reply.error is not defined
+          - rpc_reply.result is defined
+          - rpc_reply.result is not none
+        fail_msg: >-
+          Zabbix {{ onboarding_method }} failed.
+          {{ rpc_reply.error.message | default('Missing result') }}
+          {{ rpc_reply.error.data | default('') }}
+        quiet: true
+
+    - name: Save result and report successful configuration writes
+      ansible.builtin.set_fact:
+        zabbix_onboarding_result: "{{ rpc_reply.result }}"
+      no_log: true
+      changed_when: >-
+        onboarding_method in ['hostgroup.create', 'host.create', 'hostinterface.create',
+                              'hostinterface.update', 'host.massadd']
